@@ -79,6 +79,8 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
   - OneConfig classes may only be referenced from the `compat.oneconfig` package, which OneConfig reaches through the `oneconfig:config` entrypoint. `compat.OneConfigBridge` connects the rest of the mod to it without referencing OneConfig classes.
   - OneConfig's annotations need compile-time constants, so translation keys live in `config.SettingKeys`; descriptions use the `.description` suffix and contain no format arguments.
   - OneConfig keeps its file in the same config directory, so it is named `teleport-oneconfig.json`, not `teleport.json`.
+  - Write OneConfig's settings through the config tree, `getTree().getProp(<property>).setAs(value)`, then call `save()`. Assigning the field leaves OneConfig's page and card showing the old value, and `setAs` alone does not write the file. Property names (the field names, also the keys in OneConfig's file) are constants in `OneConfigBridge`.
+  - The card's toggle is a `@MasterToggle`: while it is off, OneConfig locks the other settings on the mod's page. That suits teleport, whose toggle turns off everything the page sets.
   - `-PoneConfigRuntime=true` adds OneConfig and its runtime dependencies (Fabric Language Kotlin, PolyCompose) from Modrinth Maven to the development client and the client game tests. Their Modrinth version ids live in `gradle.properties` next to `oneconfig_version`; update them together.
 - The mod's own configuration is hand-written without a config library: JSON files in the Fabric config directory, serialized with Gson (bundled with Minecraft). Its configuration screen uses vanilla widgets.
 - Do not add other dependencies without the user's explicit approval.
@@ -98,7 +100,8 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 ### Testing
 
 - The client game tests in `src/gametest` start Minecraft and check the commands, the command tree and the chat's suggestions, the destinations, Click TP, the key bindings, the configuration screen and modes, the multiplayer rules on a local dedicated server, the saved configuration, including the upgrade of 1.1.0 files, and the icon. Keep them passing and extend them when behavior changes.
-- Run them twice: without OneConfig, and with `-PoneConfigRuntime=true`, where they also check OneConfig mode.
+- Run them twice: without OneConfig, and with `-PoneConfigRuntime=true`, where they also check OneConfig mode, OneConfig's file and that OneConfig's page follows the Click TP key. The page check counts OneConfig's blue in screenshots, so it depends on OneConfig's look: a failure after an OneConfig update starts with looking at the screenshots.
+- Every tooltip of the configuration screen must fit in the smallest window (854 x 480, a GUI 240 pixels high), in English and in every mode; the mode button's tooltip has room for 15 lines. Measure new wordings with the skill's `tooltip-lines.py --budget 15`. The tests check it with a test-only mixin in `src/gametest` that records where vanilla draws each tooltip.
 - The client game test run sets `-Drenderpearl.vulkan.allowcpudevice=true` in `build.gradle`: since 26.4 the game skips CPU Vulkan devices such as Mesa's lavapipe without it, and a headless run hangs. Only the test run sets it.
 - After porting to a new Minecraft version, run the client game tests. A successful build does not prove that the mixins still have the intended effect.
 - `README.md` describes how to run them, including on a headless machine.

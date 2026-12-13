@@ -10,6 +10,8 @@ import static com.urntt.teleport.gametest.GameTestSupport.loadSavedConfig;
 import static com.urntt.teleport.gametest.GameTestSupport.requireMessageWith;
 import static com.urntt.teleport.gametest.GameTestSupport.unbindKey;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import com.urntt.teleport.TeleportClient;
@@ -21,6 +23,8 @@ import com.urntt.teleport.config.SettingKeys;
 import com.urntt.teleport.config.SettingValues;
 import com.urntt.teleport.config.TeleportConfig;
 import com.urntt.teleport.config.TeleportConfigScreen;
+import com.urntt.teleport.gametest.mixin.AbstractWidgetAccessor;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -31,7 +35,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -40,12 +44,15 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.OptionsList;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 /**
@@ -61,9 +68,16 @@ public final class ConfigScreenGameTest implements FabricClientGameTest {
 	private static final int CUSTOM_REACH = 10;
 	/** A custom multiplayer mode that differs from the default, to show which settings apply in each mode. */
 	private static final MultiplayerMode CUSTOM_MULTIPLAYER_MODE = MultiplayerMode.WHITELIST;
-	private static final Pattern ONECONFIG_CLICK_TP_ON = Pattern.compile("\"clickTp\"\\s*:\\s*true");
 	/** How long OneConfig gets to save its file after a change. */
 	private static final int ONECONFIG_SAVE_TICKS = 100;
+	/**
+	 * How many more pixels of OneConfig's blue its page shows with Click TP on than off: the switch turns blue. Measured
+	 * with OneConfig 1.11.2 at the default theme in the 854 x 480 test window; a failure after an OneConfig update starts
+	 * with looking at the screenshots.
+	 */
+	private static final int MIN_SWITCH_PIXELS = 50;
+	/** Tooltips with at least this many lines are kept as screenshots for a human look. */
+	private static final int LONG_TOOLTIP_LINES = 6;
 
 	@Override
 	public void runTest(final ClientGameTestContext context) {
@@ -81,6 +95,7 @@ public final class ConfigScreenGameTest implements FabricClientGameTest {
 		if (!oneConfigInstalled) {
 			checkOneConfigMissing(context, config);
 		}
+		checkTooltips(context, oneConfigInstalled);
 
 		configure(context, c -> {
 			c.setMultiplayerMode(MultiplayerMode.WHITELIST);
@@ -234,46 +249,76 @@ public final class ConfigScreenGameTest implements FabricClientGameTest {
 						"the Click TP key should not change Click TP while OneConfig's toggle is off");
 				requireMessageWith(context, "message.teleport.turned_off");
 
-				setOneConfigToggle(context, true);
+				context.runOnClient(client -> OneConfigTestSupport.setEnabled(true));
+				int bluePixelsOff = oneConfigPageBluePixels(context, "teleport-oneconfig-page-click-tp-off");
 				context.getInput().pressKey(clickTpKey);
 				context.waitTick();
-				check(context.computeOnClient(client -> TeleportClient.settings().clickTp()), "the Click TP key should turn Click TP on in OneConfig");
+				check(clickTp(context), "the Click TP key should turn Click TP on in OneConfig");
 				check(!loadSavedConfig().clickTp(), "the Click TP key should leave the mod's own Click TP alone in OneConfig mode");
-				String saved = waitForOneConfigFile(context, contents -> ONECONFIG_CLICK_TP_ON.matcher(contents).find());
-				check(ONECONFIG_CLICK_TP_ON.matcher(saved).find(), "OneConfig should save Click TP, saved " + saved);
+				// Read the file before anything opens OneConfig's screen again: closing it saves, which would hide a
+				// missing save().
+				JsonObject saved = waitForOneConfigFile(context, json -> isTrue(json, OneConfigBridge.CLICK_TP_PROPERTY));
+				check(isTrue(saved, OneConfigBridge.CLICK_TP_PROPERTY) && isTrue(saved, OneConfigBridge.ENABLED_PROPERTY),
+						"OneConfig should save Click TP and its toggle, saved " + saved);
+				int bluePixelsOn = oneConfigPageBluePixels(context, "teleport-oneconfig-page-click-tp-on");
+				LOGGER.info("OneConfig's page shows {} blue pixels with Click TP off and {} with it on", bluePixelsOff, bluePixelsOn);
+				check(bluePixelsOn - bluePixelsOff >= MIN_SWITCH_PIXELS,
+						"OneConfig's page should show Click TP turned on by the key, blue pixels " + bluePixelsOff + " -> " + bluePixelsOn);
+
 				context.getInput().pressKey(clickTpKey);
 				context.waitTick();
-				check(!context.computeOnClient(client -> TeleportClient.settings().clickTp()), "the Click TP key should turn Click TP off again in OneConfig");
-				setOneConfigToggle(context, false);
+				check(!clickTp(context), "the Click TP key should turn Click TP off again in OneConfig");
+				context.runOnClient(client -> OneConfigTestSupport.setEnabled(false));
 			}
 		}
 		unbindKey(context, openSettingsKey);
 		unbindKey(context, clickTpKey);
 	}
 
+	private static boolean clickTp(final ClientGameTestContext context) {
+		return context.computeOnClient(client -> TeleportClient.settings().clickTp());
+	}
+
 	/**
-	 * Flips the toggle on the mod's OneConfig card. The tests cannot reference OneConfig's classes, so this sets the
-	 * field of the settings object OneConfig manages.
+	 * Opens the mod's OneConfig page the way "Open in OneConfig" does, takes a screenshot, closes it again, and returns
+	 * how many pixels are OneConfig's blue. A switch that is on is blue; everything else that is blue, such as the
+	 * selected sidebar entry, looks the same in every screenshot.
 	 */
-	private static void setOneConfigToggle(final ClientGameTestContext context, final boolean enabled) {
-		context.runOnClient(client -> {
-			Object settings = OneConfigBridge.settings().orElseThrow();
-			try {
-				settings.getClass().getField("enabled").setBoolean(settings, enabled);
-			} catch (ReflectiveOperationException e) {
-				throw new AssertionError("cannot set OneConfig's toggle", e);
+	private static int oneConfigPageBluePixels(final ClientGameTestContext context, final String name) {
+		context.runOnClient(client -> OneConfigBridge.openOneConfig());
+		context.waitFor(client -> client.gui.screen() != null);
+		context.waitTicks(20);
+		parkCursor(context);
+		Path screenshot = context.takeScreenshot(name);
+		context.setScreen(() -> null);
+		try {
+			BufferedImage image = ImageIO.read(screenshot.toFile());
+			int count = 0;
+			for (int y = 0; y < image.getHeight(); y++) {
+				for (int x = 0; x < image.getWidth(); x++) {
+					int rgb = image.getRGB(x, y);
+					int red = (rgb >> 16) & 0xFF;
+					int blue = rgb & 0xFF;
+					if (blue > 200 && blue - red > 150) {
+						count++;
+					}
+				}
 			}
-		});
+			return count;
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	/**
 	 * Waits up to {@link #ONECONFIG_SAVE_TICKS} ticks until OneConfig's file for this mod matches {@code saved}, and
 	 * returns its contents then, or at the end of the wait. OneConfig saves it in the config directory, on a thread of
-	 * its own; its backups elsewhere in the game directory have the same name and may be older.
+	 * its own, under the names of its properties; its backups elsewhere in the game directory have the same name and
+	 * may be older.
 	 */
-	private static String waitForOneConfigFile(final ClientGameTestContext context, final Predicate<String> saved) {
-		Path file = FabricLoader.getInstance().getConfigDir().resolve(TeleportClient.MOD_ID + "-oneconfig.json");
-		String contents = "";
+	private static JsonObject waitForOneConfigFile(final ClientGameTestContext context, final Predicate<JsonObject> saved) {
+		Path file = FabricLoader.getInstance().getConfigDir().resolve(OneConfigBridge.CONFIG_FILE_NAME);
+		JsonObject contents = new JsonObject();
 		for (int tick = 0; tick < ONECONFIG_SAVE_TICKS; tick++) {
 			contents = readIfPresent(file);
 			if (saved.test(contents)) {
@@ -285,12 +330,135 @@ public final class ConfigScreenGameTest implements FabricClientGameTest {
 		return contents;
 	}
 
-	private static String readIfPresent(final Path file) {
+	/** Reads OneConfig's file, or returns an empty object while it is missing or only partly written. */
+	private static JsonObject readIfPresent(final Path file) {
 		try {
-			return Files.exists(file) ? Files.readString(file) : "";
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+			return Files.exists(file) ? JsonParser.parseString(Files.readString(file)).getAsJsonObject() : new JsonObject();
+		} catch (IOException | RuntimeException e) {
+			return new JsonObject();
 		}
+	}
+
+	private static boolean isTrue(final JsonObject json, final String property) {
+		return json.has(property) && json.get(property).isJsonPrimitive() && json.get(property).getAsBoolean();
+	}
+
+	/**
+	 * Hovers every widget with a tooltip on the configuration screen with the real mouse, in each mode the screen can
+	 * show, and checks that vanilla draws the whole tooltip inside the smallest window (854 x 480, where the GUI is 240
+	 * pixels high): the mode button is the screen's first widget, so its tooltip may have at most 15 lines. The recorded
+	 * line count must match the widget's own tooltip, so the check cannot pass on another widget's tooltip.
+	 */
+	private static void checkTooltips(final ClientGameTestContext context, final boolean oneConfigInstalled) {
+		check(context.computeOnClient(client -> client.getWindow().getGuiScaledHeight()) == 240,
+				"the tooltips should be checked in the smallest GUI, 240 pixels high");
+		// With OneConfig, OneConfig mode shows its own description and settings. Without it, a stored OneConfig mode
+		// shows the custom settings with a note on the mode button.
+		for (ConfigMode mode : ConfigMode.values()) {
+			configure(context, c -> c.setMode(mode));
+			String what = mode == ConfigMode.ONECONFIG && !oneConfigInstalled ? "oneconfig-missing" : mode.name().toLowerCase(Locale.ROOT);
+			checkTooltipsOnScreen(context, what);
+		}
+		configure(context, c -> c.setMode(ConfigMode.CUSTOM));
+		context.setScreen(() -> null);
+	}
+
+	private static void checkTooltipsOnScreen(final ClientGameTestContext context, final String what) {
+		context.setScreen(() -> new TeleportConfigScreen(null));
+		context.waitTicks(2);
+		int rows = context.computeOnClient(client -> rows(client).size());
+		int checked = 0;
+		for (int row = 0; row < rows; row++) {
+			int index = row;
+			scrollIntoView(context, index);
+			int widgets = context.computeOnClient(client -> tooltipWidgets(rows(client).get(index)).size());
+			for (int i = 0; i < widgets; i++) {
+				int widgetIndex = i;
+				double[] center = context.computeOnClient(client -> {
+					AbstractWidget widget = tooltipWidgets(rows(client).get(index)).get(widgetIndex);
+					Window window = client.getWindow();
+					double scale = window.getScreenWidth() / (double) window.getGuiScaledWidth();
+					return new double[] {(widget.getX() + widget.getWidth() / 2.0) * scale, (widget.getY() + widget.getHeight() / 2.0) * scale};
+				});
+				context.getInput().setCursorPos(center[0], center[1]);
+				context.runOnClient(client -> TooltipRecorder.clear());
+				context.waitFor(client -> TooltipRecorder.last() != null, 40);
+				TooltipRecorder.Frame frame = TooltipRecorder.last();
+				String name = context.computeOnClient(client -> captionKey(tooltipWidgets(rows(client).get(index)).get(widgetIndex)));
+				int expected = context.computeOnClient(client -> {
+					AbstractWidget widget = tooltipWidgets(rows(client).get(index)).get(widgetIndex);
+					return ((AbstractWidgetAccessor) widget).teleportGametest$tooltip().get().toCharSequence(client).size();
+				});
+				LOGGER.info("Tooltip of {} in {} mode: {} lines at {}", name, what, frame.lines(), frame);
+				check(frame.lines() == expected, "the tooltip drawn over " + name + " in " + what + " mode should be its own " + expected
+						+ " lines, was " + frame.lines());
+				if (frame.lines() >= LONG_TOOLTIP_LINES) {
+					context.takeScreenshot("teleport-tooltip-" + what + "-" + name.substring(name.lastIndexOf('.') + 1));
+				}
+				check(frame.fitsOnScreen(), "the tooltip of " + name + " in " + what + " mode should fit on the screen, was " + frame);
+				checked++;
+			}
+		}
+		LOGGER.info("Checked {} tooltips in {} mode", checked, what);
+		check(checked >= 5, "expected at least the mode button and the Click TP settings to have tooltips in " + what + " mode, checked " + checked);
+		parkCursor(context);
+	}
+
+	/**
+	 * Names a widget by the translation key of its caption. A cycle button shows "Caption: value" through vanilla's
+	 * {@code options.generic_value}, so its caption is that key's first argument.
+	 */
+	private static String captionKey(final AbstractWidget widget) {
+		if (widget.getMessage().getContents() instanceof TranslatableContents message) {
+			if (message.getArgs().length > 0 && message.getArgs()[0] instanceof Component caption
+					&& caption.getContents() instanceof TranslatableContents captionKey) {
+				return captionKey.getKey();
+			}
+			return message.getKey();
+		}
+		return widget.getMessage().getString();
+	}
+
+	/** The rows of the screen's option list. */
+	private static List<ContainerObjectSelectionList.Entry<?>> rows(final Minecraft client) {
+		// OptionsList's entry type is protected, so read its rows through the interface.
+		List<? extends GuiEventListener> children = ((ContainerEventHandler) optionsList(client)).children();
+		return children.stream()
+				.filter(ContainerObjectSelectionList.Entry.class::isInstance)
+				.<ContainerObjectSelectionList.Entry<?>>map(child -> (ContainerObjectSelectionList.Entry<?>) child)
+				.toList();
+	}
+
+	private static OptionsList optionsList(final Minecraft client) {
+		return widgets(client).stream()
+				.filter(OptionsList.class::isInstance)
+				.map(OptionsList.class::cast)
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("option list not found"));
+	}
+
+	/** The widgets of a row that have a tooltip. */
+	private static List<AbstractWidget> tooltipWidgets(final ContainerObjectSelectionList.Entry<?> row) {
+		return row.children().stream()
+				.filter(AbstractWidget.class::isInstance)
+				.map(AbstractWidget.class::cast)
+				.filter(widget -> ((AbstractWidgetAccessor) widget).teleportGametest$tooltip().get() != null)
+				.toList();
+	}
+
+	/**
+	 * Scrolls the option list until the row is entirely in view, then lets the list render, which positions the row's
+	 * widgets: widgets of rows that were never in view keep stale coordinates.
+	 */
+	private static void scrollIntoView(final ClientGameTestContext context, final int row) {
+		context.runOnClient(client -> {
+			OptionsList list = optionsList(client);
+			ContainerObjectSelectionList.Entry<?> entry = rows(client).get(row);
+			if (entry.getY() < list.getY() || entry.getY() + entry.getHeight() > list.getBottom()) {
+				list.setScrollAmount(list.scrollAmount() + entry.getY() - list.getY());
+			}
+		});
+		context.waitTicks(2);
 	}
 
 	/** Takes screenshots of the configuration screen scrolled to the top and the bottom, the server list and the keys. */

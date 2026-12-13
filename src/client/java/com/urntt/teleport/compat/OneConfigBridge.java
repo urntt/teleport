@@ -1,5 +1,6 @@
 package com.urntt.teleport.compat;
 
+import com.urntt.teleport.TeleportClient;
 import com.urntt.teleport.config.TeleportSettings;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -14,6 +15,15 @@ import org.jspecify.annotations.Nullable;
 public final class OneConfigBridge {
 	/** OneConfig's mod id. */
 	public static final String MOD_ID = "oneconfig";
+	/**
+	 * OneConfig keeps its files in the same config directory as the mod's own {@code teleport.json} and watches them
+	 * for changes, so its file needs a name of its own.
+	 */
+	public static final String CONFIG_FILE_NAME = TeleportClient.MOD_ID + "-oneconfig.json";
+	/** The toggle on the mod's OneConfig card. OneConfig names a property after its field, and so does its file. */
+	public static final String ENABLED_PROPERTY = "enabled";
+	/** OneConfig's Click TP setting, named after its field. */
+	public static final String CLICK_TP_PROPERTY = "clickTp";
 
 	private static @Nullable Supplier<TeleportSettings> settings;
 	private static @Nullable Consumer<Boolean> clickTpSetter;

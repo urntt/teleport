@@ -22,6 +22,8 @@ public final class SettingKeys {
 	public static final String SECTION_MULTIPLAYER = PREFIX + "section.multiplayer";
 	/** Prefix of the multiplayer mode keys; the rest of each value's key is its id in the config file. */
 	public static final String MULTIPLAYER_MODE = PREFIX + "multiplayer_mode";
+	/** The multiplayer risks, added to the tooltips of the multiplayer mode and of OneConfig mode. */
+	public static final String MULTIPLAYER_WARNING = MULTIPLAYER_MODE + ".warning";
 	public static final String SERVERS = PREFIX + "servers";
 	public static final String EDIT_SERVERS = PREFIX + "edit_servers";
 

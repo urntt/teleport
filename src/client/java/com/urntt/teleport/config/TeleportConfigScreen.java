@@ -72,10 +72,7 @@ public final class TeleportConfigScreen extends OptionsSubScreen {
 		this.list.addHeader(Component.translatable(SettingKeys.SECTION_MULTIPLAYER));
 		CycleButton<MultiplayerMode> multiplayerMode = CycleButton.builder(MultiplayerMode::label, rules.mode())
 				.withValues(List.of(MultiplayerMode.values()))
-				.withTooltip(value -> Tooltip.create(Component.empty()
-						.append(value.description())
-						.append("\n\n")
-						.append(Component.translatable(SettingKeys.MULTIPLAYER_MODE + SettingKeys.DESCRIPTION))))
+				.withTooltip(value -> Tooltip.create(withWarning(value.description())))
 				.create(Component.translatable(SettingKeys.MULTIPLAYER_MODE), (button, value) -> this.config.setMultiplayerMode(value));
 		multiplayerMode.active = editable;
 		this.list.addBig(multiplayerMode);
@@ -100,11 +97,23 @@ public final class TeleportConfigScreen extends OptionsSubScreen {
 				.withValues(modes)
 				.withTooltip(value -> Tooltip.create(oneConfigMissing && value == mode
 						? Component.translatable(SettingKeys.ONECONFIG_MISSING)
-						: value.description()))
+						: modeDescription(value)))
 				.create(Component.translatable(SettingKeys.MODE), (button, value) -> {
 					this.config.setMode(value);
 					this.minecraft.gui.setScreen(new TeleportConfigScreen(this.lastScreen));
 				});
+	}
+
+	/**
+	 * Describes a configuration mode. OneConfig mode has no multiplayer rules, so it carries the multiplayer warning.
+	 */
+	private static Component modeDescription(final ConfigMode mode) {
+		return mode == ConfigMode.ONECONFIG ? withWarning(mode.description()) : mode.description();
+	}
+
+	/** Appends the multiplayer warning to a description, after a blank line. */
+	private static Component withWarning(final Component description) {
+		return CommonComponents.joinLines(description, CommonComponents.EMPTY, Component.translatable(SettingKeys.MULTIPLAYER_WARNING));
 	}
 
 	/**

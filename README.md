@@ -134,7 +134,7 @@ In Custom mode, these settings apply:
 | Multiplayer Mode | Disabled | **Disabled**: never teleports on servers. **Whitelist**: teleports only on servers in the server list. **Blacklist**: teleports on all servers except those in the server list. |
 | Server List | Empty | The addresses the whitelist and blacklist modes use. |
 
-In OneConfig mode, the mod's card in OneConfig turns the mod on and off; it is **off by default**. The mod's page in OneConfig holds **Click TP**, **Click TP Reach** and **Destination Preview**, with the same defaults as above. There is no multiplayer mode or server list: once the card is on, the mod teleports in singleplayer and on **every server**. To use different settings on some servers, keep them in different OneConfig profiles and switch profiles. This screen shows OneConfig's values greyed out and links to them with **Open in OneConfig**.
+In OneConfig mode, the mod's card in OneConfig turns the mod on and off; it is **off by default**. The mod's page in OneConfig holds **Click TP**, **Click TP Reach** and **Destination Preview**, with the same defaults as above; while the card is off, they are locked. There is no multiplayer mode or server list: once the card is on, the mod teleports in singleplayer and on **every server**. To use different settings on some servers, keep them in different OneConfig profiles and switch profiles. This screen shows OneConfig's values greyed out and links to them with **Open in OneConfig**.
 
 The custom settings are saved to `config/teleport.json` as soon as you change them; OneConfig keeps its own (`teleport-oneconfig.json`) with each profile. A configuration file from version 1.1.0, which had an on/off state, defaults and reset rules instead of modes, keeps its other settings and starts in Disabled mode if the mod was off.
 
@@ -154,7 +154,7 @@ Build the mod:
 
 The jar is written to `build/libs/`.
 
-Run the client game tests, which start Minecraft and check the commands against vanilla's own results, the command suggestions in the chat, the destinations, the menus, Click TP, the key bindings, the configuration screen and modes, and the multiplayer rules and destination sources on a local dedicated server:
+Run the client game tests, which start Minecraft and check the commands against vanilla's own results, the command suggestions in the chat, the destinations, the menus, Click TP, the key bindings, the configuration screen and modes, that every tooltip of the configuration screen fits in the smallest window, and the multiplayer rules and destination sources on a local dedicated server:
 
 ```bash
 ./gradlew runClientGameTest
@@ -168,7 +168,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest
 
 Screenshots taken by the tests are saved to `build/run/clientGameTest/screenshots/`.
 
-By default, the development client and the tests run without OneConfig. Add `-PoneConfigRuntime=true` to run them with OneConfig installed, which offers the OneConfig mode. In that run, the tests also check that OneConfig mode is the default and starts turned off, that its settings apply on a server no list names once it is on, that the screen opens OneConfig, and that the **Toggle Click TP** key changes and saves OneConfig's setting:
+By default, the development client and the tests run without OneConfig. Add `-PoneConfigRuntime=true` to run them with OneConfig installed, which offers the OneConfig mode. In that run, the tests also check that OneConfig mode is the default and starts turned off, that its settings apply on a server no list names once it is on, that the screen opens OneConfig, and that the **Toggle Click TP** key changes and saves OneConfig's setting and updates OneConfig's page:
 
 ```bash
 ./gradlew runClientGameTest -PoneConfigRuntime=true

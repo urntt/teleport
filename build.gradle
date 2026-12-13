@@ -78,6 +78,14 @@ dependencies {
 		}
 	}
 
+	// The game tests set OneConfig's properties and open its screens through a helper that only loads while
+	// OneConfig is installed.
+	["config", "config-impl", "ui"].each { module ->
+		gametestCompileOnly("org.polyfrost.oneconfig:${module}:${project.oneconfig_version}") {
+			transitive = false
+		}
+	}
+
 	// With -PoneConfigRuntime=true, the development client and the client game tests run with OneConfig installed.
 	if (providers.gradleProperty("oneConfigRuntime").map { it.toBoolean() }.getOrElse(false)) {
 		localRuntime "maven.modrinth:oneconfig:${project.oneconfig_modrinth_id}"
@@ -106,6 +114,14 @@ processResources {
 }
 
 processClientResources {
+	inputs.properties resourceProperties
+
+	filesMatching("*.mixins.json") {
+		expand resourceProperties
+	}
+}
+
+processGametestResources {
 	inputs.properties resourceProperties
 
 	filesMatching("*.mixins.json") {

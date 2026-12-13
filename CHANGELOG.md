@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Update to Minecraft 26.4.
 
+### Fixed
+
+- In OneConfig mode, the **Toggle Click TP** key now also updates the Click TP switch on the mod's OneConfig page.
+- The tooltip of OneConfig mode on the settings screen now carries the multiplayer warning, like the multiplayer mode, since OneConfig mode has no server rules. It is shorter and fits the smallest window.
+
 ## [1.2.0+26.3] - 2026-11-27
 
 ### Added

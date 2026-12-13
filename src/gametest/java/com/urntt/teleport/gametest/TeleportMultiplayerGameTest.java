@@ -6,16 +6,19 @@ import static com.urntt.teleport.gametest.GameTestSupport.bindKey;
 import static com.urntt.teleport.gametest.GameTestSupport.check;
 import static com.urntt.teleport.gametest.GameTestSupport.checkClose;
 import static com.urntt.teleport.gametest.GameTestSupport.clearMessages;
+import static com.urntt.teleport.gametest.GameTestSupport.commandChildren;
 import static com.urntt.teleport.gametest.GameTestSupport.configure;
 import static com.urntt.teleport.gametest.GameTestSupport.listenForMessages;
 import static com.urntt.teleport.gametest.GameTestSupport.position;
 import static com.urntt.teleport.gametest.GameTestSupport.requireMessageWith;
+import static com.urntt.teleport.gametest.GameTestSupport.suggestions;
 import static com.urntt.teleport.gametest.GameTestSupport.typeCommand;
 import static com.urntt.teleport.gametest.GameTestSupport.unbindKey;
 
 import com.urntt.teleport.Scene;
 import com.urntt.teleport.TeleportClient;
 import com.urntt.teleport.TeleportController;
+import com.urntt.teleport.command.TeleportCommands;
 import com.urntt.teleport.compat.OneConfigBridge;
 import com.urntt.teleport.config.ConfigMode;
 import com.urntt.teleport.config.MultiplayerMode;
@@ -80,6 +83,7 @@ public final class TeleportMultiplayerGameTest implements FabricClientGameTest {
 			if (OneConfigBridge.isAvailable()) {
 				checkOneConfigEverywhere(context, server);
 			}
+			checkCommandTree(context, server);
 		}
 
 		configure(context, config -> {
@@ -175,19 +179,33 @@ public final class TeleportMultiplayerGameTest implements FabricClientGameTest {
 		configure(context, config -> config.setMode(ConfigMode.CUSTOM));
 	}
 
-	/**
-	 * Flips the toggle on the mod's OneConfig card. The tests cannot reference OneConfig's classes, so this sets the
-	 * field of the settings object OneConfig manages.
-	 */
+	/** Flips the toggle on the mod's OneConfig card, as clicking it does. */
 	private static void setOneConfigToggle(final ClientGameTestContext context, final boolean enabled) {
-		context.runOnClient(client -> {
-			Object settings = OneConfigBridge.settings().orElseThrow();
-			try {
-				settings.getClass().getField("enabled").setBoolean(settings, enabled);
-			} catch (ReflectiveOperationException e) {
-				throw new AssertionError("cannot set OneConfig's toggle", e);
-			}
-		});
+		context.runOnClient(client -> OneConfigTestSupport.setEnabled(enabled));
+	}
+
+	/**
+	 * Without permission for {@code /tp} the server sends no {@code tp} or {@code teleport} node, so the mod adds its own.
+	 * As an operator, the server resends its tree with vanilla's nodes, and the mod's branch joins them.
+	 */
+	private static void checkCommandTree(final ClientGameTestContext context, final TestDedicatedServerContext server) {
+		List<String> withoutPermission = commandChildren(context, "teleport");
+		LOGGER.info("Command tree without permission: teleport {}", withoutPermission);
+		check(withoutPermission.equals(List.of(TeleportCommands.CLIENT_TARGET)) && commandChildren(context, "tp").equals(withoutPermission),
+				"without permission only the mod's /tp @c should be in the tree, got " + withoutPermission);
+
+		server.runCommand("op @a");
+		context.waitFor(client -> commandChildren(client, "teleport").size() > 1, 100);
+		List<String> withPermission = commandChildren(context, "teleport");
+		LOGGER.info("Command tree as an operator: teleport {}, tp {}", withPermission, commandChildren(context, "tp"));
+		check(withPermission.containsAll(List.of(TeleportCommands.CLIENT_TARGET, "destination", "location", "targets"))
+						&& commandChildren(context, "tp").equals(withPermission),
+				"as an operator the server's /tp and the mod's /tp @c should share the tree, got " + withPermission);
+		List<String> places = suggestions(context, "tp @c ");
+		check(places.containsAll(List.of("back", "home", "spawn")), "the chat should still suggest the destinations after /tp @c, got " + places);
+
+		server.runCommand("deop @a");
+		context.waitFor(client -> commandChildren(client, "teleport").size() == 1, 100);
 	}
 
 	/**
