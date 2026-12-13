@@ -7,15 +7,18 @@ import static com.urntt.teleport.gametest.GameTestSupport.checkClose;
 import static com.urntt.teleport.gametest.GameTestSupport.clearMessages;
 import static com.urntt.teleport.gametest.GameTestSupport.clickCommand;
 import static com.urntt.teleport.gametest.GameTestSupport.clickCommands;
+import static com.urntt.teleport.gametest.GameTestSupport.commandChildren;
 import static com.urntt.teleport.gametest.GameTestSupport.configure;
 import static com.urntt.teleport.gametest.GameTestSupport.listenForMessages;
 import static com.urntt.teleport.gametest.GameTestSupport.position;
 import static com.urntt.teleport.gametest.GameTestSupport.requireMessageWith;
+import static com.urntt.teleport.gametest.GameTestSupport.suggestions;
 import static com.urntt.teleport.gametest.GameTestSupport.typeCommand;
 import static com.urntt.teleport.gametest.GameTestSupport.usesKey;
 
 import com.urntt.teleport.TeleportClient;
 import com.urntt.teleport.TeleportController;
+import com.urntt.teleport.command.TeleportCommands;
 import com.urntt.teleport.config.ConfigMode;
 import com.urntt.teleport.teleport.BackHistory;
 import com.urntt.teleport.teleport.SavedLocations;
@@ -26,6 +29,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -55,6 +59,7 @@ public final class TeleportCommandGameTest implements FabricClientGameTest {
 			server.runCommand("time set day");
 			context.waitFor(client -> client.player != null && client.player.onGround());
 
+			checkCommandTree(context);
 			checkCoordinates(context, server);
 			checkVanillaParity(context, server);
 			checkEntities(context, server);
@@ -98,6 +103,34 @@ public final class TeleportCommandGameTest implements FabricClientGameTest {
 		configure(context, config -> config.setMode(ConfigMode.CUSTOM));
 		check(context.computeOnClient(client -> TeleportClient.controller().availability()) == TeleportController.Availability.AVAILABLE,
 				"Custom mode should turn the mod on again");
+	}
+
+	/**
+	 * The mod's nodes are part of the command tree the chat uses, so it suggests and highlights {@code /tp @c} like a
+	 * server command. The world has no cheats, so the server sends no {@code /tp} and the mod adds both nodes.
+	 */
+	private static void checkCommandTree(final ClientGameTestContext context) {
+		List<String> teleport = commandChildren(context, "teleport");
+		List<String> tp = commandChildren(context, "tp");
+		LOGGER.info("Command tree: teleport {}, tp {}", teleport, tp);
+		check(teleport.contains(TeleportCommands.CLIENT_TARGET) && tp.contains(TeleportCommands.CLIENT_TARGET),
+				"the command tree should hold /teleport @c and /tp @c, got " + teleport + " and " + tp);
+
+		List<String> places = suggestions(context, "tp @c ");
+		LOGGER.info("Suggestions for /tp @c: {}", places);
+		check(places.containsAll(List.of("back", "entities", "home", "sethome", "settemp", "spawn", "temp", "worldspawn")),
+				"the chat should suggest the destinations after /tp @c, got " + places);
+		List<String> kinds = suggestions(context, "teleport @c back ");
+		check(kinds.containsAll(List.of("client", "server", "death", "get")), "the chat should suggest the kinds of back, got " + kinds);
+		List<String> selectors = suggestions(context, "tp @c @");
+		LOGGER.info("Suggestions for /tp @c @: {}", selectors);
+		check(selectors.containsAll(List.of("@e", "@n", "@p", "@s")),
+				"the chat should suggest target selectors, which the client evaluates without permission, got " + selectors);
+
+		context.setScreen(() -> new ChatScreen("/tp @c ", false));
+		context.waitTicks(5);
+		context.takeScreenshot("teleport-chat-suggestions");
+		context.setScreen(() -> null);
 	}
 
 	/**

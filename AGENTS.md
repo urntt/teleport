@@ -90,13 +90,16 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - The icon follows gamemode's: the same hair clip, with a location pin and motion lines for the teleport. Its source is `art/icon.svg`. `src/main/resources/assets/teleport/icon.png` is rendered from it at 512 x 512 pixels with a transparent background; render it again whenever the SVG changes.
 - Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small.
 - Commands reach the server through two `ClientPacketListener` methods: `sendCommand` for typed commands and `sendUnattendedCommand` for chat click events. Both must be intercepted.
+- The chat suggests and highlights from the command tree the server sends. Since 26.4 it is a `SuggestionBox` (a `CommandBox<SuggestionContext>` whose Brigadier dispatcher is the protected field `dispatcher`), replaced in `ClientCommonPacketListenerImpl.handleCommands` with every commands packet, during configuration as well as in game. The mod adds its `@c` branch there at `TAIL`. Its own dispatcher uses the same source type, `SuggestionContext`.
+- Since 26.4, vanilla argument types implement `SerializableArgument` and parse with a `ParseContext`. `ClientEntityArgument` extends `EntityArgument` and passes a context that allows selectors, because the client evaluates them itself; it lives only in the client's tree, so it needs no registered argument type.
 - Fabric's `ClientPlayConnectionEvents.DISCONNECT` does not fire reliably when a singleplayer world is closed, so per-world state is also reset on `JOIN`.
 - Vanilla treats a client teleport as ordinary movement: the server adds every block moved down to the fall distance, even when the player lands on a block. The client game tests measure this, and `README.md` warns about it; do not try to avoid it.
 
 ### Testing
 
-- The client game tests in `src/gametest` start Minecraft and check the commands, the destinations, Click TP, the key bindings, the configuration screen and modes, the multiplayer rules on a local dedicated server, the saved configuration, including the upgrade of 1.1.0 files, and the icon. Keep them passing and extend them when behavior changes.
+- The client game tests in `src/gametest` start Minecraft and check the commands, the command tree and the chat's suggestions, the destinations, Click TP, the key bindings, the configuration screen and modes, the multiplayer rules on a local dedicated server, the saved configuration, including the upgrade of 1.1.0 files, and the icon. Keep them passing and extend them when behavior changes.
 - Run them twice: without OneConfig, and with `-PoneConfigRuntime=true`, where they also check OneConfig mode.
+- The client game test run sets `-Drenderpearl.vulkan.allowcpudevice=true` in `build.gradle`: since 26.4 the game skips CPU Vulkan devices such as Mesa's lavapipe without it, and a headless run hangs. Only the test run sets it.
 - After porting to a new Minecraft version, run the client game tests. A successful build does not prove that the mixins still have the intended effect.
 - `README.md` describes how to run them, including on a headless machine.
 

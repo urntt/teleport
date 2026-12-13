@@ -1,17 +1,25 @@
 package com.urntt.teleport.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.tree.CommandNode;
 import com.urntt.teleport.TeleportClient;
 import com.urntt.teleport.config.TeleportConfig;
+import com.urntt.teleport.mixin.CommandBoxAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -107,7 +115,7 @@ final class GameTestSupport {
 	 */
 	static List<String> clickCommands(final Component component) {
 		List<String> commands = new ArrayList<>();
-		component.visit((Style style, String text) -> {
+		component.visitUnbounded((Style style, String text) -> {
 			if (style.getClickEvent() instanceof ClickEvent.RunCommand run && !commands.contains(run.command())) {
 				commands.add(run.command());
 			}
@@ -130,6 +138,41 @@ final class GameTestSupport {
 	static void clickCommand(final ClientGameTestContext context, final String command) {
 		LOGGER.info("Clicked command: {}", command);
 		context.runOnClient(client -> client.player.connection.sendUnattendedCommand(Commands.trimOptionalPrefix(command), null));
+	}
+
+	/**
+	 * Returns the names of the children of the client's command tree node that {@code path} leads to, following
+	 * redirects such as {@code tp} to {@code teleport}. This is the tree the chat suggests and highlights with.
+	 */
+	static List<String> commandChildren(final ClientGameTestContext context, final String... path) {
+		return context.computeOnClient(client -> commandChildren(client, path));
+	}
+
+	/** {@link #commandChildren(ClientGameTestContext, String...)} on the client thread, for {@code context.waitFor}. */
+	static List<String> commandChildren(final Minecraft client, final String... path) {
+		CommandDispatcher<SuggestionContext> tree = ((CommandBoxAccessor) client.player.connection.commandSuggestions()).teleport$dispatcher();
+		CommandNode<SuggestionContext> node = tree.getRoot();
+		for (String name : path) {
+			node = node.getRedirect() != null ? node.getRedirect() : node;
+			node = node.getChild(name);
+			if (node == null) {
+				return List.of();
+			}
+		}
+		node = node.getRedirect() != null ? node.getRedirect() : node;
+		return node.getChildren().stream().map(CommandNode::getName).sorted().toList();
+	}
+
+	/**
+	 * Returns what the chat suggests for {@code input}, a command without its slash, computed by vanilla's command tree
+	 * like the chat screen does.
+	 */
+	static List<String> suggestions(final ClientGameTestContext context, final String input) {
+		CompletableFuture<Suggestions> future = context.computeOnClient(client -> client.player.connection.commandSuggestions()
+				.parse(input, client.player.connection.getSuggestionsProvider())
+				.computeSuggestions());
+		context.waitFor(client -> future.isDone(), 100);
+		return future.join().getList().stream().map(Suggestion::getText).toList();
 	}
 
 	static Vec3 position(final ClientGameTestContext context) {

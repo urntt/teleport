@@ -5,7 +5,9 @@
 	"client": [
 		"AzimuthWaypointAccessor",
 		"ChunkWaypointAccessor",
+		"ClientCommonPacketListenerImplMixin",
 		"ClientPacketListenerMixin",
+		"CommandBoxAccessor",
 		"EntitySelectorAccessor",
 		"LevelExtractorAccessor",
 		"LevelExtractorMixin",

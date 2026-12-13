@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -183,7 +182,7 @@ public final class TeleportConfig implements TeleportSettings {
 
 	/** Clamps a Click TP reach to the allowed range. */
 	public static int clampReach(final int reach) {
-		return Mth.clamp(reach, MIN_CLICK_TP_REACH, MAX_CLICK_TP_REACH);
+		return Math.clamp(reach, MIN_CLICK_TP_REACH, MAX_CLICK_TP_REACH);
 	}
 
 	private void save() {

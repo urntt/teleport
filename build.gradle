@@ -54,6 +54,12 @@ fabricApi {
 	}
 }
 
+// Since 26.4 the game tries Vulkan first and skips CPU devices such as Mesa's lavapipe, which headless test runs
+// render with. Only the client game test run allows them, so a development client never ends up on lavapipe.
+loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+	vmArg "-Drenderpearl.vulkan.allowcpudevice=true"
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

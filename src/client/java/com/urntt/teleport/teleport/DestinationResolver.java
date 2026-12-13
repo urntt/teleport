@@ -199,7 +199,7 @@ public final class DestinationResolver {
 	public static Vec3 position(final Coordinates coordinates, final Vec3 origin, final Vec2 rotation) {
 		return switch (coordinates) {
 			case WorldCoordinates world -> new Vec3(world.x().get(origin.x), world.y().get(origin.y), world.z().get(origin.z));
-			case LocalCoordinates local -> local.apply(origin, rotation);
+			case LocalCoordinates.XYZ local -> local.apply(origin, rotation);
 			default -> throw new IllegalArgumentException("Unsupported coordinates " + coordinates);
 		};
 	}

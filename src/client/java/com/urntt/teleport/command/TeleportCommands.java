@@ -23,12 +23,12 @@ import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.RotationArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -48,12 +48,12 @@ public final class TeleportCommands {
 	private static final String TELEPORT = "teleport";
 	private static final String TP = "tp";
 	private static final String GET = "get";
-	private static final CommandDispatcher<ClientSuggestionProvider> DISPATCHER = createDispatcher();
+	private static final CommandDispatcher<SuggestionContext> DISPATCHER = createDispatcher();
 
 	/** Resolves the destination of one form of the command. */
 	@FunctionalInterface
 	private interface Resolver {
-		Target resolve(CommandContext<ClientSuggestionProvider> context, LocalPlayer player) throws CommandSyntaxException;
+		Target resolve(CommandContext<SuggestionContext> context, LocalPlayer player) throws CommandSyntaxException;
 	}
 
 	private TeleportCommands() {
@@ -91,34 +91,34 @@ public final class TeleportCommands {
 	 * sent. Brigadier merges nodes with the same name, so the server's own {@code /tp} keeps working. Without
 	 * permission for {@code /tp}, the server sends neither node, and this adds both.
 	 */
-	public static void addTo(final CommandDispatcher<ClientSuggestionProvider> commands) {
-		RootCommandNode<ClientSuggestionProvider> root = commands.getRoot();
-		LiteralCommandNode<ClientSuggestionProvider> client = clientBranch().build();
+	public static void addTo(final CommandDispatcher<SuggestionContext> commands) {
+		RootCommandNode<SuggestionContext> root = commands.getRoot();
+		LiteralCommandNode<SuggestionContext> client = clientBranch().build();
 
-		CommandNode<ClientSuggestionProvider> teleport = root.getChild(TELEPORT);
+		CommandNode<SuggestionContext> teleport = root.getChild(TELEPORT);
 		if (teleport == null) {
-			root.addChild(LiteralArgumentBuilder.<ClientSuggestionProvider>literal(TELEPORT).build());
+			root.addChild(LiteralArgumentBuilder.<SuggestionContext>literal(TELEPORT).build());
 			teleport = root.getChild(TELEPORT);
 		}
 		redirectTarget(teleport).addChild(client);
 
-		CommandNode<ClientSuggestionProvider> tp = root.getChild(TP);
+		CommandNode<SuggestionContext> tp = root.getChild(TP);
 		if (tp == null) {
-			root.addChild(LiteralArgumentBuilder.<ClientSuggestionProvider>literal(TP).redirect(teleport).build());
+			root.addChild(LiteralArgumentBuilder.<SuggestionContext>literal(TP).redirect(teleport).build());
 		} else {
 			redirectTarget(tp).addChild(client);
 		}
 	}
 
-	private static CommandNode<ClientSuggestionProvider> redirectTarget(final CommandNode<ClientSuggestionProvider> node) {
+	private static CommandNode<SuggestionContext> redirectTarget(final CommandNode<SuggestionContext> node) {
 		return node.getRedirect() != null ? node.getRedirect() : node;
 	}
 
-	private static CommandDispatcher<ClientSuggestionProvider> createDispatcher() {
-		CommandDispatcher<ClientSuggestionProvider> dispatcher = new CommandDispatcher<>();
-		LiteralCommandNode<ClientSuggestionProvider> teleport = dispatcher.register(
-				LiteralArgumentBuilder.<ClientSuggestionProvider>literal(TELEPORT).then(clientBranch()));
-		dispatcher.register(LiteralArgumentBuilder.<ClientSuggestionProvider>literal(TP).redirect(teleport));
+	private static CommandDispatcher<SuggestionContext> createDispatcher() {
+		CommandDispatcher<SuggestionContext> dispatcher = new CommandDispatcher<>();
+		LiteralCommandNode<SuggestionContext> teleport = dispatcher.register(
+				LiteralArgumentBuilder.<SuggestionContext>literal(TELEPORT).then(clientBranch()));
+		dispatcher.register(LiteralArgumentBuilder.<SuggestionContext>literal(TP).redirect(teleport));
 		return dispatcher;
 	}
 
@@ -126,7 +126,7 @@ public final class TeleportCommands {
 	 * Builds everything after {@code /tp @c}. The vanilla forms come last, so the literals take precedence over a
 	 * player with the same name.
 	 */
-	private static LiteralArgumentBuilder<ClientSuggestionProvider> clientBranch() {
+	private static LiteralArgumentBuilder<SuggestionContext> clientBranch() {
 		return literal(CLIENT_TARGET)
 				.executes(c -> TeleportMenu.showMenu(player()))
 				.then(literal("entities").executes(c -> TeleportMenu.showEntities(player())))
@@ -163,7 +163,7 @@ public final class TeleportCommands {
 	 * Makes {@code builder} teleport to the destination {@code resolver} finds, and adds a {@code get} child that only
 	 * prints it. Teleporting first checks the multiplayer rules and whether the mod is on; {@code get} works everywhere.
 	 */
-	private static <T extends ArgumentBuilder<ClientSuggestionProvider, T>> T destination(final T builder, final Resolver resolver) {
+	private static <T extends ArgumentBuilder<SuggestionContext, T>> T destination(final T builder, final Resolver resolver) {
 		return builder
 				.executes(c -> {
 					LocalPlayer player = player();
@@ -206,12 +206,12 @@ public final class TeleportCommands {
 		return DestinationResolver.back(player, TeleportClient.history(), kind);
 	}
 
-	private static Target coordinates(final CommandContext<ClientSuggestionProvider> context, final LocalPlayer player,
+	private static Target coordinates(final CommandContext<SuggestionContext> context, final LocalPlayer player,
 			final @Nullable Coordinates rotation, final DestinationResolver.@Nullable Facing facing) throws CommandSyntaxException {
 		return position(DestinationResolver.coordinates(player, context.getArgument("location", Coordinates.class), rotation, facing));
 	}
 
-	private static Target facingEntity(final CommandContext<ClientSuggestionProvider> context, final LocalPlayer player,
+	private static Target facingEntity(final CommandContext<SuggestionContext> context, final LocalPlayer player,
 			final EntityAnchorArgument.Anchor anchor) throws CommandSyntaxException {
 		return coordinates(context, player, null,
 				new DestinationResolver.Facing.AtEntity(ClientEntityArgument.getSelector(context, "facingEntity"), anchor));
@@ -247,11 +247,11 @@ public final class TeleportCommands {
 		return player;
 	}
 
-	private static LiteralArgumentBuilder<ClientSuggestionProvider> literal(final String name) {
+	private static LiteralArgumentBuilder<SuggestionContext> literal(final String name) {
 		return LiteralArgumentBuilder.literal(name);
 	}
 
-	private static <T> RequiredArgumentBuilder<ClientSuggestionProvider, T> argument(final String name,
+	private static <T> RequiredArgumentBuilder<SuggestionContext, T> argument(final String name,
 			final ArgumentType<T> type) {
 		return RequiredArgumentBuilder.argument(name, type);
 	}
